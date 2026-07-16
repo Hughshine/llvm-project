@@ -2446,22 +2446,29 @@ void ASTWriter::WriteSourceManagerBlock(SourceManager &SourceMgr) {
         if (File.hasLineDirectives())
           Flags |= SLEDIF_HasLineDirectives;
 
-        if (!Content->BufferOverridden && !Content->IsTransient) {
+        FileDeclIDsTy::iterator FDI = FileDeclIDs.find(FID);
+        if (FDI == FileDeclIDs.end())
+          Flags |= SLEDIF_HasNoFileDecls;
+
+        if (File.getFileCharacteristic() == SrcMgr::C_User &&
+            !File.hasLineDirectives() && (Flags & SLEDIF_HasNoFileDecls) &&
+            !Content->BufferOverridden && !Content->IsTransient) {
           auto [HashLo, HashHi] =
               computeSLocEntryContentHash(SourceMgr, *Content);
           if (HashLo || HashHi) {
             Info.HashLo = HashLo;
             Info.HashHi = HashHi;
-            Flags |= SLEDIF_Dedupable;
+            Info.FilenameHash =
+                static_cast<uint32_t>(llvm::xxh3_64bits(
+                    llvm::arrayRefFromStringRef(Content->OrigEntry->getName())));
+            Flags |= SLEDIF_Dedupable | SLEDIF_HasFilenameHash;
           }
         }
 
         Info.Flags = Flags;
-        Info.InputFileID = InputFileIDs[*Content->OrigEntry];
 
         Record.push_back(getAdjustedNumCreatedFIDs(FID));
 
-        FileDeclIDsTy::iterator FDI = FileDeclIDs.find(FID);
         if (FDI != FileDeclIDs.end()) {
           Record.push_back(FDI->second->FirstDeclIndex);
           Record.push_back(FDI->second->DeclIDs.size());

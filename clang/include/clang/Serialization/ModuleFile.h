@@ -85,6 +85,8 @@ enum SLocEntryDedupInfoFlags : uint32_t {
   SLEDIF_HasLineDirectives = 1u << 2,
   SLEDIF_CharacteristicShift = 3,
   SLEDIF_CharacteristicMask = 7u << SLEDIF_CharacteristicShift,
+  SLEDIF_HasFilenameHash = 1u << 6,
+  SLEDIF_HasNoFileDecls = 1u << 7,
 };
 
 /// Eagerly-readable metadata parallel to ModuleFile::SLocEntryOffsets.
@@ -103,8 +105,8 @@ struct SerializedSLocEntryDedupInfo {
   /// SLocEntryDedupInfoFlags plus the file characteristic in bits [3, 5].
   llvm::support::ulittle32_t Flags;
 
-  /// The input-file ID used by the corresponding SM_SLOC_FILE_ENTRY, or 0.
-  llvm::support::ulittle32_t InputFileID;
+  /// A filename hash for the corresponding SM_SLOC_FILE_ENTRY, or 0.
+  llvm::support::ulittle32_t FilenameHash;
 };
 
 /// The input file that has been loaded from this AST file, along with

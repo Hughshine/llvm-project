@@ -555,23 +555,28 @@ private:
     uint64_t HashLo;
     uint64_t HashHi;
     uint32_t Length;
+    uint32_t FilenameHash;
     uint32_t Flags;
 
     bool operator==(const SLocDedupKey &Other) const {
       return HashLo == Other.HashLo && HashHi == Other.HashHi &&
-             Length == Other.Length && Flags == Other.Flags;
+             Length == Other.Length && FilenameHash == Other.FilenameHash &&
+             Flags == Other.Flags;
     }
   };
 
   struct SLocDedupKeyInfo {
     static SLocDedupKey getEmptyKey() {
-      return {~uint64_t(0), ~uint64_t(0), ~uint32_t(0), ~uint32_t(0)};
+      return {~uint64_t(0), ~uint64_t(0), ~uint32_t(0), ~uint32_t(0),
+              ~uint32_t(0)};
     }
     static SLocDedupKey getTombstoneKey() {
-      return {~uint64_t(1), ~uint64_t(1), ~uint32_t(1), ~uint32_t(1)};
+      return {~uint64_t(1), ~uint64_t(1), ~uint32_t(1), ~uint32_t(1),
+              ~uint32_t(1)};
     }
     static unsigned getHashValue(const SLocDedupKey &Key) {
-      return llvm::DenseMapInfo<uint64_t>::getHashValue(Key.HashLo);
+      return llvm::hash_combine(Key.HashLo, Key.HashHi, Key.Length,
+                                Key.FilenameHash, Key.Flags);
     }
     static bool isEqual(const SLocDedupKey &LHS, const SLocDedupKey &RHS) {
       return LHS == RHS;

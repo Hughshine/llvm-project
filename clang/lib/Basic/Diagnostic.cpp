@@ -220,17 +220,23 @@ DiagnosticsEngine::DiagStateMap::getFile(SourceManager &SrcMgr,
                                          FileID ID) const {
   // Get or insert the File for this ID.
   auto Range = Files.equal_range(ID);
-  if (Range.first != Range.second)
-    return &Range.first->second;
-  auto &F = Files.insert(Range.first, std::make_pair(ID, File()))->second;
+  File &F = Range.first != Range.second
+                ? Range.first->second
+                : Files.insert(Range.first, std::make_pair(ID, File()))->second;
+  if (!F.StateTransitions.empty())
+    return &F;
 
-  // We created a new File; look up the diagnostic state at the start of it and
-  // initialize it.
+  // Look up the diagnostic state at the start of the file and initialize it.
   if (ID.isValid()) {
     FileIDAndOffset Decomp = SrcMgr.getDecomposedIncludedLoc(ID);
-    F.Parent = getFile(SrcMgr, Decomp.first);
-    F.ParentOffset = Decomp.second;
-    F.StateTransitions.push_back({F.Parent->lookup(Decomp.second), 0});
+    if (Decomp.first == ID) {
+      F.Parent = getFile(SrcMgr, FileID());
+      F.ParentOffset = 0;
+    } else {
+      F.Parent = getFile(SrcMgr, Decomp.first);
+      F.ParentOffset = Decomp.second;
+    }
+    F.StateTransitions.push_back({F.Parent->lookup(F.ParentOffset), 0});
   } else {
     // This is the (imaginary) root file into which we pretend all top-level
     // files are included; it descends from the initial state.

@@ -4279,9 +4279,18 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
         for (unsigned I = 0; I != F.LocalNumSLocEntries; ++I) {
           const auto &Info = F.SLocEntryDedupInfos[I];
           uint32_t Flags = Info.Flags;
-          bool Dedupable = I != 0 && (Flags & SLEDIF_Dedupable);
+          bool Dedupable =
+              I != 0 && (Flags & SLEDIF_Dedupable) &&
+              (Flags & SLEDIF_HasFilenameHash) &&
+              (Flags & SLEDIF_HasNoFileDecls) &&
+              !(Flags & SLEDIF_HasLineDirectives) &&
+              ((Flags & SLEDIF_CharacteristicMask) ==
+               (SrcMgr::C_User << SLEDIF_CharacteristicShift));
           SLocDedupKey Key{Info.HashLo, Info.HashHi, Info.Length,
+                           Info.FilenameHash,
                            Flags & (SLEDIF_HasLineDirectives |
+                                    SLEDIF_HasFilenameHash |
+                                    SLEDIF_HasNoFileDecls |
                                     SLEDIF_CharacteristicMask)};
           if (Dedupable &&
               DedupedSLocRanges.find(Key) != DedupedSLocRanges.end())
@@ -4321,9 +4330,18 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
           SourceLocation::UIntTy LocalStart =
               SourceLocation::UIntTy(Info.LocalOffset) + 2;
           uint32_t Flags = Info.Flags;
-          bool Dedupable = I != 0 && (Flags & SLEDIF_Dedupable);
+          bool Dedupable =
+              I != 0 && (Flags & SLEDIF_Dedupable) &&
+              (Flags & SLEDIF_HasFilenameHash) &&
+              (Flags & SLEDIF_HasNoFileDecls) &&
+              !(Flags & SLEDIF_HasLineDirectives) &&
+              ((Flags & SLEDIF_CharacteristicMask) ==
+               (SrcMgr::C_User << SLEDIF_CharacteristicShift));
           SLocDedupKey Key{Info.HashLo, Info.HashHi, Info.Length,
+                           Info.FilenameHash,
                            Flags & (SLEDIF_HasLineDirectives |
+                                    SLEDIF_HasFilenameHash |
+                                    SLEDIF_HasNoFileDecls |
                                     SLEDIF_CharacteristicMask)};
 
           auto Existing = Dedupable ? DedupedSLocRanges.find(Key)

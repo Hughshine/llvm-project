@@ -249,8 +249,11 @@ void LineTableInfo::AddLineNote(FileID FID, unsigned Offset, unsigned LineNo,
 /// it.  If there is no line entry before Offset in FID, return null.
 const LineEntry *LineTableInfo::FindNearestLineEntry(FileID FID,
                                                      unsigned Offset) {
-  const std::vector<LineEntry> &Entries = LineEntries[FID];
-  assert(!Entries.empty() && "No #line entries for this FID after all!");
+  auto It = LineEntries.find(FID);
+  if (It == LineEntries.end() || It->second.empty())
+    return nullptr;
+
+  const std::vector<LineEntry> &Entries = It->second;
 
   // It is very common for the query to be after the last #line, check this
   // first.
