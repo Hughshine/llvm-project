@@ -1128,6 +1128,20 @@ void SeparateConstOffsetFromGEP::lowerToSingleIndexGEPs(
   Variadic->eraseFromParent();
 }
 
+/// Check whether \p ByteOffset is a legal addressing-mode immediate offset for
+/// an access of type \p Ty in address space \p AddrSpace. \p ByteOffset may be
+/// wider than 64 bits (e.g. for pointer index types larger than i64); such an
+/// offset can never fit an addressing-mode immediate, so return false rather
+/// than truncating it via APInt::getSExtValue (which would assert).
+static bool isLegalAddrImmOffset(const TargetTransformInfo &TTI, Type *Ty,
+                                 const APInt &ByteOffset, unsigned AddrSpace) {
+  if (!ByteOffset.isSignedIntN(64))
+    return false;
+  return TTI.isLegalAddressingMode(Ty, /*BaseGV=*/nullptr,
+                                   ByteOffset.getSExtValue(),
+                                   /*HasBaseReg=*/true, /*Scale=*/0, AddrSpace);
+}
+
 bool SeparateConstOffsetFromGEP::reorderGEP(GetElementPtrInst *GEP,
                                             TargetTransformInfo &TTI) {
   auto PtrGEP = dyn_cast<GetElementPtrInst>(GEP->getPointerOperand());
@@ -1141,10 +1155,8 @@ bool SeparateConstOffsetFromGEP::reorderGEP(GetElementPtrInst *GEP,
     return false;
 
   unsigned AddrSpace = PtrGEP->getPointerAddressSpace();
-  if (!TTI.isLegalAddressingMode(GEP->getResultElementType(),
-                                 /*BaseGV=*/nullptr,
-                                 NestedByteOffset.getSExtValue(),
-                                 /*HasBaseReg=*/true, /*Scale=*/0, AddrSpace))
+  if (!isLegalAddrImmOffset(TTI, GEP->getResultElementType(), NestedByteOffset,
+                            AddrSpace))
     return false;
 
   bool GEPInBounds = GEP->isInBounds();
@@ -1220,10 +1232,8 @@ bool SeparateConstOffsetFromGEP::splitGEP(GetElementPtrInst *GEP) {
   // case.
   if (!LowerGEP) {
     unsigned AddrSpace = GEP->getPointerAddressSpace();
-    if (!TTI.isLegalAddressingMode(
-            GEP->getResultElementType(),
-            /*BaseGV=*/nullptr, AccumulativeByteOffset.getSExtValue(),
-            /*HasBaseReg=*/true, /*Scale=*/0, AddrSpace)) {
+    if (!isLegalAddrImmOffset(TTI, GEP->getResultElementType(),
+                              AccumulativeByteOffset, AddrSpace)) {
       // If the addressing mode was not legal and the base byte offset was not
       // 0, it could be a case where the total offset became too large for
       // the addressing mode. Try again without extracting the base offset.
@@ -1232,10 +1242,8 @@ bool SeparateConstOffsetFromGEP::splitGEP(GetElementPtrInst *GEP) {
       ExtractBase = false;
       BaseByteOffset = APInt(IdxWidth, 0);
       AccumulativeByteOffset = NonBaseByteOffset;
-      if (!TTI.isLegalAddressingMode(
-              GEP->getResultElementType(),
-              /*BaseGV=*/nullptr, AccumulativeByteOffset.getSExtValue(),
-              /*HasBaseReg=*/true, /*Scale=*/0, AddrSpace))
+      if (!isLegalAddrImmOffset(TTI, GEP->getResultElementType(),
+                                AccumulativeByteOffset, AddrSpace))
         return Changed;
       // We can proceed with just extracting the other (non-base) offsets.
       NeedsExtraction = true;
